@@ -2,135 +2,146 @@ const bcrypt = require('bcryptjs');
 const db = require('../../config/database');
 const { generateAccessToken, generateRefreshToken, verifyRefreshToken } = require('../../utils/jwt.util');
 
+const SELF_SERVICE_ROLES = ['PENERIMA', 'DONATUR'];
+const USER_COLUMNS = 'id, email, full_name, phone, role, roles, avatar_url, created_at';
+
+function httpError(message, statusCode) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+/** Peran aktif dipakai di token; `roles` berisi semua peran milik pengguna. */
+function issueTokens(user, activeRole) {
+  const payload = {
+    id: user.id,
+    email: user.email,
+    role: activeRole,
+    roles: user.roles,
+    fullName: user.full_name,
+  };
+  return {
+    user: { ...user, role: activeRole },
+    accessToken: generateAccessToken(payload),
+    refreshToken: generateRefreshToken(payload),
+  };
+}
+
+/** Peran yang diminta jika dimiliki; selain itu peran utama. */
+function pickRole(user, requested) {
+  if (requested && user.roles.includes(requested)) return requested;
+  return user.roles.includes(user.role) ? user.role : user.roles[0];
+}
+
 class AuthService {
-  async register({ email, password, fullName, phone, role = 'PENERIMA' }) {
+  /**
+   * `roles` boleh berisi satu atau dua peran (PENERIMA dan/atau DONATUR).
+   * `role` tunggal tetap diterima untuk klien lama.
+   */
+  async register({ email, password, fullName, phone, role, roles }) {
     // Email disimpan huruf kecil agar login tidak peka huruf besar/kecil
     email = String(email).trim().toLowerCase();
 
+    let wanted = Array.isArray(roles) && roles.length > 0 ? roles : [role || 'PENERIMA'];
+    wanted = [...new Set(wanted.map((r) => String(r).toUpperCase()))];
+
     // Hanya PENERIMA dan DONATUR yang boleh mendaftar sendiri
-    if (!['PENERIMA', 'DONATUR'].includes(role)) {
-      const error = new Error('Peran pendaftaran tidak valid.');
-      error.statusCode = 400;
-      throw error;
+    if (!wanted.every((r) => SELF_SERVICE_ROLES.includes(r))) {
+      throw httpError('Peran pendaftaran tidak valid.', 400);
     }
 
     // Validasi email unik
     const existing = await db.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
     if (existing.rows.length > 0) {
-      const error = new Error('Email sudah terdaftar. Silakan gunakan email lain atau login.');
-      error.statusCode = 409;
-      throw error;
+      throw httpError('Email sudah terdaftar. Silakan gunakan email lain atau login.', 409);
     }
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
     const result = await db.query(
-      `INSERT INTO users (email, password_hash, full_name, phone, role)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, email, full_name, phone, role, avatar_url, created_at`,
-      [email, passwordHash, fullName, phone, role]
+      `INSERT INTO users (email, password_hash, full_name, phone, role, roles)
+       VALUES ($1, $2, $3, $4, $5, $6::user_role_enum[])
+       RETURNING ${USER_COLUMNS}`,
+      [email, passwordHash, fullName, phone, wanted[0], wanted]
     );
 
     const user = result.rows[0];
-    const tokenPayload = {
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      fullName: user.full_name,
-    };
-
-    const accessToken = generateAccessToken(tokenPayload);
-    const refreshToken = generateRefreshToken(tokenPayload);
-
-    return {
-      user,
-      accessToken,
-      refreshToken,
-    };
+    return issueTokens(user, pickRole(user));
   }
 
-  async login({ email, password }) {
+  /** `role` opsional: peran yang dipilih saat login (untuk akun dua peran). */
+  async login({ email, password, role }) {
     const result = await db.query(
-      'SELECT id, email, password_hash, full_name, phone, role, avatar_url, is_active FROM users WHERE LOWER(email) = $1',
+      `SELECT ${USER_COLUMNS}, password_hash, is_active FROM users WHERE LOWER(email) = $1`,
       [String(email).trim().toLowerCase()]
     );
 
     if (result.rows.length === 0) {
-      const error = new Error('Email atau password tidak valid.');
-      error.statusCode = 401;
-      throw error;
+      throw httpError('Email atau password tidak valid.', 401);
     }
 
     const user = result.rows[0];
 
     if (!user.is_active) {
-      const error = new Error('Akun dinonaktifkan. Silakan hubungi administrator.');
-      error.statusCode = 403;
-      throw error;
+      throw httpError('Akun dinonaktifkan. Silakan hubungi administrator.', 403);
     }
 
     const isMatch = await bcrypt.compare(password, user.password_hash);
     if (!isMatch) {
-      const error = new Error('Email atau password tidak valid.');
-      error.statusCode = 401;
-      throw error;
+      throw httpError('Email atau password tidak valid.', 401);
     }
 
-    const tokenPayload = {
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      fullName: user.full_name,
-    };
-
-    const accessToken = generateAccessToken(tokenPayload);
-    const refreshToken = generateRefreshToken(tokenPayload);
+    if (role && !user.roles.includes(role)) {
+      throw httpError('Akun ini tidak memiliki peran tersebut.', 403);
+    }
 
     delete user.password_hash;
+    delete user.is_active;
+    return issueTokens(user, pickRole(user, role));
+  }
 
-    return {
-      user,
-      accessToken,
-      refreshToken,
-    };
+  /** Pindah akun: token baru dengan peran lain milik pengguna yang sama. */
+  async switchRole(userId, role) {
+    const result = await db.query(
+      `SELECT ${USER_COLUMNS}, is_active FROM users WHERE id = $1`,
+      [userId]
+    );
+    const user = result.rows[0];
+    if (!user || !user.is_active) {
+      throw httpError('Pengguna tidak valid atau tidak aktif.', 401);
+    }
+    if (!role || !user.roles.includes(role)) {
+      throw httpError('Akun ini tidak memiliki peran tersebut.', 403);
+    }
+    delete user.is_active;
+    return issueTokens(user, role);
   }
 
   async refreshToken(refreshToken) {
     if (!refreshToken) {
-      const error = new Error('Refresh token diperlukan.');
-      error.statusCode = 400;
-      throw error;
+      throw httpError('Refresh token diperlukan.', 400);
     }
 
+    let decoded;
     try {
-      const decoded = verifyRefreshToken(refreshToken);
-      const userRes = await db.query(
-        'SELECT id, email, full_name, phone, role, is_active FROM users WHERE id = $1',
-        [decoded.id]
-      );
-
-      if (userRes.rows.length === 0 || !userRes.rows[0].is_active) {
-        const error = new Error('Pengguna tidak valid atau tidak aktif.');
-        error.statusCode = 401;
-        throw error;
-      }
-
-      const user = userRes.rows[0];
-      const tokenPayload = {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        fullName: user.full_name,
-      };
-
-      const newAccessToken = generateAccessToken(tokenPayload);
-      return { accessToken: newAccessToken };
+      decoded = verifyRefreshToken(refreshToken);
     } catch (err) {
-      const error = new Error('Refresh token kadaluwarsa atau tidak valid.');
-      error.statusCode = 401;
-      throw error;
+      throw httpError('Refresh token kadaluwarsa atau tidak valid.', 401);
     }
+
+    const userRes = await db.query(
+      `SELECT ${USER_COLUMNS}, is_active FROM users WHERE id = $1`,
+      [decoded.id]
+    );
+    const user = userRes.rows[0];
+    if (!user || !user.is_active) {
+      throw httpError('Pengguna tidak valid atau tidak aktif.', 401);
+    }
+
+    // Pertahankan peran aktif sesi ini selama masih dimiliki.
+    const { accessToken } = issueTokens(user, pickRole(user, decoded.role));
+    return { accessToken };
   }
 
   async registerDeviceToken(userId, { fcmToken, platform = 'android' }) {
@@ -156,7 +167,7 @@ class AuthService {
 
   async getProfile(userId) {
     const result = await db.query(
-      'SELECT id, email, full_name, phone, role, avatar_url, created_at FROM users WHERE id = $1',
+      `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`,
       [userId]
     );
 

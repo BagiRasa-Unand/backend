@@ -28,8 +28,14 @@ INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active) 
 ('a0000000-0000-0000-0000-000000000001', 'donor@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Warung Bu Siti (Donatur)', '081234567890', 'DONATUR', true),
 ('a0000000-0000-0000-0000-000000000002', 'recipient@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Ahmad Fadillah (Mahasiswa)', '081234567891', 'PENERIMA', true),
 ('a0000000-0000-0000-0000-000000000003', 'volunteer@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Siti Relawan (Relawan PKM)', '081234567892', 'RELAWAN', true),
-('a0000000-0000-0000-0000-000000000004', 'admin@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Admin BagiRasa', '081234567899', 'ADMIN', true)
+('a0000000-0000-0000-0000-000000000004', 'admin@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Admin BagiRasa', '081234567899', 'ADMIN', true),
+('a0000000-0000-0000-0000-000000000005', 'dual@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Rina Pratiwi (Mahasiswa & Donatur)', '081234567893', 'PENERIMA', true)
 ON CONFLICT (email) DO NOTHING;
+
+-- Peran yang dimiliki tiap akun. dual@bagirasa.com punya dua peran.
+UPDATE users SET roles = ARRAY[role] WHERE NOT (role = ANY(roles));
+UPDATE users SET roles = ARRAY['PENERIMA', 'DONATUR']::user_role_enum[]
+WHERE email = 'dual@bagirasa.com';
 
 -- 3. Dummy Pickup Points (Area Kampus Unand & Limau Manis)
 INSERT INTO pickup_points (id, name, address, location, latitude, longitude, open_hour, close_hour, pic_name, pic_phone, is_active) VALUES

@@ -9,7 +9,8 @@ const { verifyToken, requireRole } = require('../../middlewares/auth.middleware'
  */
 
 // Route Klaim oleh Penerima / Pengguna
-router.post('/', verifyToken, klaimController.createClaim);
+// Hanya peran Penerima (mahasiswa) yang boleh mengklaim; donatur tidak.
+router.post('/', verifyToken, requireRole('PENERIMA', 'ADMIN'), klaimController.createClaim);
 router.get('/my-claims', verifyToken, klaimController.getMyClaims);
 // Static paths must come before '/:id', or '/incoming' is read as an id.
 router.get('/incoming', verifyToken, requireRole('DONATUR', 'ADMIN'), klaimController.getIncomingClaims);

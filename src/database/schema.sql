@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(150) NOT NULL,
     phone VARCHAR(30),
-    role user_role_enum NOT NULL DEFAULT 'PENERIMA',
+    role user_role_enum NOT NULL DEFAULT 'PENERIMA', -- peran utama (default saat login)
+    roles user_role_enum[] NOT NULL DEFAULT ARRAY['PENERIMA']::user_role_enum[], -- semua peran yang dimiliki
     avatar_url TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -56,6 +57,11 @@ CREATE TABLE IF NOT EXISTS user_devices (
     device_platform VARCHAR(20) DEFAULT 'android', -- android / ios
     last_active_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Satu pengguna bisa memiliki dua peran (mis. PENERIMA + DONATUR).
+-- Untuk database lama: tambahkan kolom roles dan isi dari kolom role.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS roles user_role_enum[] NOT NULL DEFAULT ARRAY['PENERIMA']::user_role_enum[];
+UPDATE users SET roles = ARRAY[role] WHERE NOT (role = ANY(roles));
 
 CREATE INDEX IF NOT EXISTS idx_user_devices_user_id ON user_devices(user_id);
 

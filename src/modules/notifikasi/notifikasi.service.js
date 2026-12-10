@@ -43,7 +43,7 @@ class NotifikasiService {
       SELECT ud.fcm_token, u.id as user_id
       FROM user_devices ud
       JOIN users u ON ud.user_id = u.id
-      WHERE u.role = 'PENERIMA' AND u.is_active = TRUE
+      WHERE 'PENERIMA' = ANY(u.roles) AND u.is_active = TRUE
       LIMIT 100
     `);
 

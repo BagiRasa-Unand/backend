@@ -16,6 +16,7 @@ router.post('/refresh-token', authController.refreshToken);
 // Route Terproteksi JWT
 router.post('/device-token', verifyToken, authController.registerDeviceToken);
 router.get('/me', verifyToken, authController.getProfile);
+router.post('/switch-role', verifyToken, authController.switchRole);
 
 module.exports = router;
 
