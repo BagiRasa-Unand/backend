@@ -3,7 +3,24 @@ const db = require('../../config/database');
 const { generateAccessToken, generateRefreshToken, verifyRefreshToken } = require('../../utils/jwt.util');
 
 const SELF_SERVICE_ROLES = ['PENERIMA', 'DONATUR'];
-const USER_COLUMNS = 'id, email, full_name, phone, role, roles, avatar_url, created_at';
+const USER_COLUMNS = 'id, email, full_name, phone, role, roles::text[] AS roles, avatar_url, created_at';
+
+/** Normalisasi kolom `roles` menjadi array string meskipun driver pg mengembalikan literal PostgreSQL `{A,B}`. */
+function normalizeUserRoles(user) {
+  if (!user) return user;
+  let roles = user.roles;
+  if (typeof roles === 'string') {
+    roles = roles
+      .replace(/^\{|\}$/g, '')
+      .split(',')
+      .map((r) => r.trim())
+      .filter(Boolean);
+  } else if (!Array.isArray(roles)) {
+    roles = user.role ? [user.role] : [];
+  }
+  user.roles = roles;
+  return user;
+}
 
 function httpError(message, statusCode) {
   const error = new Error(message);
@@ -35,12 +52,41 @@ function pickRole(user, requested) {
 
 class AuthService {
   /**
+   * Mengecek apakah email sudah terdaftar untuk auto-fill saat daftar peran kedua.
+   */
+  async checkEmail(rawEmail) {
+    const email = String(rawEmail).trim().toLowerCase();
+    const res = await db.query(
+      `SELECT ${USER_COLUMNS}
+       FROM users
+       WHERE LOWER(email) = $1
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [email]
+    );
+    if (res.rows.length === 0) {
+      return { exists: false };
+    }
+    const user = normalizeUserRoles(res.rows[0]);
+    return {
+      exists: true,
+      fullName: user.full_name,
+      phone: user.phone || '',
+      roles: user.roles,
+    };
+  }
+
+  /**
    * `roles` boleh berisi satu atau dua peran (PENERIMA dan/atau DONATUR).
    * `role` tunggal tetap diterima untuk klien lama.
+   * Jika email sudah terdaftar dan identitas (nama, no. HP, password) cocok,
+   * peran baru ditambahkan ke akun yang sama (1 email = 1 UUID).
    */
   async register({ email, password, fullName, phone, role, roles }) {
     // Email disimpan huruf kecil agar login tidak peka huruf besar/kecil
     email = String(email).trim().toLowerCase();
+    const cleanName = String(fullName).trim();
+    const cleanPhone = phone != null ? String(phone).trim() : '';
 
     let wanted = Array.isArray(roles) && roles.length > 0 ? roles : [role || 'PENERIMA'];
     wanted = [...new Set(wanted.map((r) => String(r).toUpperCase()))];
@@ -50,10 +96,61 @@ class AuthService {
       throw httpError('Peran pendaftaran tidak valid.', 400);
     }
 
-    // Validasi email unik
-    const existing = await db.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
-    if (existing.rows.length > 0) {
-      throw httpError('Email sudah terdaftar. Silakan gunakan email lain atau login.', 409);
+    const existingRes = await db.query(
+      `SELECT ${USER_COLUMNS}, password_hash, is_active
+       FROM users
+       WHERE LOWER(email) = $1
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [email]
+    );
+
+    if (existingRes.rows.length > 0) {
+      const existing = normalizeUserRoles(existingRes.rows[0]);
+      if (!existing.is_active) {
+        throw httpError('Akun dengan email ini dinonaktifkan.', 403);
+      }
+
+      if (cleanName !== String(existing.full_name).trim()) {
+        throw httpError(
+          'Email sudah terdaftar dengan nama berbeda. Gunakan nama akun yang sama atau email lain.',
+          409
+        );
+      }
+
+      const existingPhone = existing.phone != null ? String(existing.phone).trim() : '';
+      if (cleanPhone !== existingPhone) {
+        throw httpError(
+          'Email sudah terdaftar dengan nomor HP berbeda. Gunakan nomor HP akun yang sama atau email lain.',
+          409
+        );
+      }
+
+      const passwordMatches = await bcrypt.compare(password, existing.password_hash);
+      if (!passwordMatches) {
+        throw httpError(
+          'Email sudah terdaftar. Masukkan kata sandi akun tersebut untuk menambah peran baru.',
+          401
+        );
+      }
+
+      const mergedRoles = [...new Set([...existing.roles, ...wanted])];
+      if (mergedRoles.length === existing.roles.length) {
+        throw httpError(
+          'Email ini sudah terdaftar untuk peran yang dipilih. Silakan langsung masuk.',
+          409
+        );
+      }
+
+      const updatedRes = await db.query(
+        `UPDATE users
+         SET roles = $1::user_role_enum[], updated_at = CURRENT_TIMESTAMP
+         WHERE id = $2
+         RETURNING ${USER_COLUMNS}`,
+        [mergedRoles, existing.id]
+      );
+      const updatedUser = normalizeUserRoles(updatedRes.rows[0]);
+      return issueTokens(updatedUser, pickRole(updatedUser, wanted[0]));
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -63,17 +160,20 @@ class AuthService {
       `INSERT INTO users (email, password_hash, full_name, phone, role, roles)
        VALUES ($1, $2, $3, $4, $5, $6::user_role_enum[])
        RETURNING ${USER_COLUMNS}`,
-      [email, passwordHash, fullName, phone, wanted[0], wanted]
+      [email, passwordHash, cleanName, cleanPhone || null, wanted[0], wanted]
     );
 
-    const user = result.rows[0];
+    const user = normalizeUserRoles(result.rows[0]);
     return issueTokens(user, pickRole(user));
   }
 
   /** `role` opsional: peran yang dipilih saat login (untuk akun dua peran). */
   async login({ email, password, role }) {
     const result = await db.query(
-      `SELECT ${USER_COLUMNS}, password_hash, is_active FROM users WHERE LOWER(email) = $1`,
+      `SELECT ${USER_COLUMNS}, password_hash, is_active
+       FROM users
+       WHERE LOWER(email) = $1
+       ORDER BY created_at DESC`,
       [String(email).trim().toLowerCase()]
     );
 
@@ -81,18 +181,38 @@ class AuthService {
       throw httpError('Email atau password tidak valid.', 401);
     }
 
-    const user = result.rows[0];
-
-    if (!user.is_active) {
-      throw httpError('Akun dinonaktifkan. Silakan hubungi administrator.', 403);
+    const passwordMatched = [];
+    for (const row of result.rows) {
+      if (await bcrypt.compare(password, row.password_hash)) {
+        passwordMatched.push(normalizeUserRoles(row));
+      }
     }
 
-    const isMatch = await bcrypt.compare(password, user.password_hash);
-    if (!isMatch) {
+    if (passwordMatched.length === 0) {
       throw httpError('Email atau password tidak valid.', 401);
     }
 
-    if (role && !user.roles.includes(role)) {
+    const activeMatched = passwordMatched.filter((u) => u.is_active);
+    if (activeMatched.length === 0) {
+      throw httpError('Akun dinonaktifkan. Silakan hubungi administrator.', 403);
+    }
+
+    if (!role && activeMatched.length > 1) {
+      const allRoles = [...new Set(activeMatched.flatMap((u) => u.roles))];
+      if (allRoles.length > 1) {
+        const primary = { ...activeMatched[0] };
+        delete primary.password_hash;
+        delete primary.is_active;
+        const resultPayload = issueTokens({ ...primary, roles: allRoles }, pickRole(primary));
+        return { ...resultPayload, multiAccount: true };
+      }
+    }
+
+    const user = role
+      ? activeMatched.find((u) => u.roles.includes(role))
+      : activeMatched[0];
+
+    if (!user) {
       throw httpError('Akun ini tidak memiliki peran tersebut.', 403);
     }
 
@@ -107,7 +227,7 @@ class AuthService {
       `SELECT ${USER_COLUMNS}, is_active FROM users WHERE id = $1`,
       [userId]
     );
-    const user = result.rows[0];
+    const user = normalizeUserRoles(result.rows[0]);
     if (!user || !user.is_active) {
       throw httpError('Pengguna tidak valid atau tidak aktif.', 401);
     }
@@ -134,7 +254,7 @@ class AuthService {
       `SELECT ${USER_COLUMNS}, is_active FROM users WHERE id = $1`,
       [decoded.id]
     );
-    const user = userRes.rows[0];
+    const user = normalizeUserRoles(userRes.rows[0]);
     if (!user || !user.is_active) {
       throw httpError('Pengguna tidak valid atau tidak aktif.', 401);
     }
@@ -177,7 +297,7 @@ class AuthService {
       throw error;
     }
 
-    return result.rows[0];
+    return normalizeUserRoles(result.rows[0]);
   }
 }
 

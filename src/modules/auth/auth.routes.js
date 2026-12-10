@@ -9,6 +9,7 @@ const { verifyToken } = require('../../middlewares/auth.middleware');
  */
 
 // Route Publik
+router.get('/check-email', authController.checkEmail);
 router.post('/register', authController.register);
 router.post('/login', authController.login);
 router.post('/refresh-token', authController.refreshToken);

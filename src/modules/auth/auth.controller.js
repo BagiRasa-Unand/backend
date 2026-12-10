@@ -2,6 +2,26 @@ const authService = require('./auth.service');
 const { sendSuccess, sendError } = require('../../utils/response.util');
 
 class AuthController {
+  async checkEmail(req, res, next) {
+    try {
+      const email = req.query.email;
+      if (!email) {
+        return sendError(res, {
+          statusCode: 400,
+          message: 'Parameter email wajib diisi.',
+        });
+      }
+      const data = await authService.checkEmail(email);
+      return sendSuccess(res, {
+        statusCode: 200,
+        message: data.exists ? 'Email sudah terdaftar.' : 'Email tersedia.',
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async register(req, res, next) {
     try {
       const { email, password, fullName, phone, role, roles } = req.body;

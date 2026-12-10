@@ -37,7 +37,7 @@ END $$;
 -- 3. Tabel Users
 CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    email VARCHAR(255) UNIQUE NOT NULL,
+    email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(150) NOT NULL,
     phone VARCHAR(30),
@@ -62,6 +62,10 @@ CREATE TABLE IF NOT EXISTS user_devices (
 -- Untuk database lama: tambahkan kolom roles dan isi dari kolom role.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS roles user_role_enum[] NOT NULL DEFAULT ARRAY['PENERIMA']::user_role_enum[];
 UPDATE users SET roles = ARRAY[role] WHERE NOT (role = ANY(roles));
+
+-- Email tidak harus unik; PK cukup id (UUID) agar satu email bisa dipakai mendaftar beberapa akun.
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_key;
+CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));
 
 CREATE INDEX IF NOT EXISTS idx_user_devices_user_id ON user_devices(user_id);
 

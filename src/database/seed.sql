@@ -30,7 +30,7 @@ INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active) 
 ('a0000000-0000-0000-0000-000000000003', 'volunteer@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Siti Relawan (Relawan PKM)', '081234567892', 'RELAWAN', true),
 ('a0000000-0000-0000-0000-000000000004', 'admin@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Admin BagiRasa', '081234567899', 'ADMIN', true),
 ('a0000000-0000-0000-0000-000000000005', 'dual@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Rina Pratiwi (Mahasiswa & Donatur)', '081234567893', 'PENERIMA', true)
-ON CONFLICT (email) DO NOTHING;
+ON CONFLICT (id) DO NOTHING;
 
 -- Peran yang dimiliki tiap akun. dual@bagirasa.com punya dua peran.
 UPDATE users SET roles = ARRAY[role] WHERE NOT (role = ANY(roles));
