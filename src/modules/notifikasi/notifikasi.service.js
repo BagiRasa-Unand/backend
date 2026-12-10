@@ -38,14 +38,27 @@ class NotifikasiService {
     const title = '🍲 Makanan Baru Tersedia!';
     const body = `Ada donasi baru "${donation.name}" di ${donation.pickupPointName}. Buruan ambil sebelum kehabisan!`;
 
-    // Ambil token semua pengguna dengan role PENERIMA yang aktif
-    const recipientsRes = await db.query(`
-      SELECT ud.fcm_token, u.id as user_id
-      FROM user_devices ud
-      JOIN users u ON ud.user_id = u.id
-      WHERE 'PENERIMA' = ANY(u.roles) AND u.is_active = TRUE
-      LIMIT 100
-    `);
+    const metadata = { type: 'NEW_DONATION', donationId: donation.id };
+
+    // 1. Simpan ke daftar notifikasi in-app semua penerima aktif (kecuali
+    //    pendonornya sendiri), agar tetap muncul walau push FCM tidak aktif.
+    await db.query(
+      `INSERT INTO notifications (user_id, title, body, metadata)
+       SELECT u.id, $1, $2, $3
+       FROM users u
+       WHERE 'PENERIMA' = ANY(u.roles) AND u.is_active = TRUE AND u.id <> $4`,
+      [title, body, JSON.stringify(metadata), donation.donorId]
+    );
+
+    // 2. Push FCM ke perangkat para penerima tersebut
+    const recipientsRes = await db.query(
+      `SELECT ud.fcm_token
+       FROM user_devices ud
+       JOIN users u ON ud.user_id = u.id
+       WHERE 'PENERIMA' = ANY(u.roles) AND u.is_active = TRUE AND u.id <> $1
+       LIMIT 500`,
+      [donation.donorId]
+    );
 
     const tokens = recipientsRes.rows.map((r) => r.fcm_token);
     if (tokens.length > 0) {

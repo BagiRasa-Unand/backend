@@ -23,6 +23,9 @@ class DonasiService {
     if (status && status !== 'all' && status !== '*') {
       params.push(status);
       conditions.push(`d.status = $${params.length}`);
+    } else if (!status) {
+      // Donasi yang dihapus (dibatalkan) pendonor tidak ditampilkan ke siapa pun.
+      conditions.push(`d.status <> 'DIBATALKAN'`);
     }
 
     if (categoryId) {
@@ -270,7 +273,37 @@ class DonasiService {
       throw error;
     }
 
-    const { title, description, isHalal, isUrgent, pickupEndAt, expiresAt } = data;
+    const {
+      title,
+      description,
+      isHalal,
+      isUrgent,
+      pickupEndAt,
+      expiresAt,
+      totalPortions,
+      categoryId,
+      pickupPointId,
+    } = data;
+
+    // Jumlah porsi baru: sisa ikut bergeser sebesar selisihnya. Tidak boleh
+    // lebih kecil dari porsi yang sudah diklaim.
+    let newTotal = null;
+    let newRemaining = null;
+    if (totalPortions !== undefined && totalPortions !== null) {
+      newTotal = parseInt(totalPortions, 10);
+      const claimed = current.quantityTotal - current.quantityRemaining;
+      if (isNaN(newTotal) || newTotal <= 0) {
+        const error = new Error('Jumlah porsi harus lebih dari 0.');
+        error.statusCode = 400;
+        throw error;
+      }
+      if (newTotal < claimed) {
+        const error = new Error(`Jumlah porsi tidak boleh kurang dari yang sudah diklaim (${claimed}).`);
+        error.statusCode = 400;
+        throw error;
+      }
+      newRemaining = newTotal - claimed;
+    }
 
     const sql = `
       UPDATE donations
@@ -281,12 +314,33 @@ class DonasiService {
         is_urgent = COALESCE($4, is_urgent),
         pickup_end_at = COALESCE($5, pickup_end_at),
         expires_at = COALESCE($6, expires_at),
+        total_portions = COALESCE($8, total_portions),
+        remaining_portions = COALESCE($9, remaining_portions),
+        category_id = COALESCE($10, category_id),
+        pickup_point_id = COALESCE($11, pickup_point_id),
+        status = CASE
+          WHEN status IN ('TERSEDIA', 'HABIS') AND $9::int IS NOT NULL
+            THEN (CASE WHEN $9::int = 0 THEN 'HABIS' ELSE 'TERSEDIA' END)::donation_status_enum
+          ELSE status
+        END,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $7
       RETURNING id
     `;
 
-    await db.query(sql, [title, description, isHalal, isUrgent, pickupEndAt, expiresAt, id]);
+    await db.query(sql, [
+      title,
+      description,
+      isHalal,
+      isUrgent,
+      pickupEndAt,
+      expiresAt,
+      id,
+      newTotal,
+      newRemaining,
+      categoryId ? parseInt(categoryId, 10) : null,
+      pickupPointId || null,
+    ]);
     return await this.getDonationById(id);
   }
 
