@@ -22,7 +22,7 @@ class KlaimController {
 
       const message = claim.isQueued
         ? 'Permintaan klaim Anda masuk dalam antrean (FIFO).'
-        : 'Klaim makanan berhasil dibuat. Silakan ambil sebelum batas waktu berakhir.';
+        : 'Klaim terkirim. Tunggu persetujuan pendonor sebelum mengambil makanan.';
 
       return sendSuccess(res, {
         statusCode: 201,

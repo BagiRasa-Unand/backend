@@ -4,8 +4,18 @@ const { generateAccessToken, generateRefreshToken, verifyRefreshToken } = requir
 
 class AuthService {
   async register({ email, password, fullName, phone, role = 'PENERIMA' }) {
+    // Email disimpan huruf kecil agar login tidak peka huruf besar/kecil
+    email = String(email).trim().toLowerCase();
+
+    // Hanya PENERIMA dan DONATUR yang boleh mendaftar sendiri
+    if (!['PENERIMA', 'DONATUR'].includes(role)) {
+      const error = new Error('Peran pendaftaran tidak valid.');
+      error.statusCode = 400;
+      throw error;
+    }
+
     // Validasi email unik
-    const existing = await db.query('SELECT id FROM users WHERE email = $1', [email]);
+    const existing = await db.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
     if (existing.rows.length > 0) {
       const error = new Error('Email sudah terdaftar. Silakan gunakan email lain atau login.');
       error.statusCode = 409;
@@ -42,8 +52,8 @@ class AuthService {
 
   async login({ email, password }) {
     const result = await db.query(
-      'SELECT id, email, password_hash, full_name, phone, role, avatar_url, is_active FROM users WHERE email = $1',
-      [email]
+      'SELECT id, email, password_hash, full_name, phone, role, avatar_url, is_active FROM users WHERE LOWER(email) = $1',
+      [String(email).trim().toLowerCase()]
     );
 
     if (result.rows.length === 0) {

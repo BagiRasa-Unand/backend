@@ -11,6 +11,8 @@ const { verifyToken, requireRole } = require('../../middlewares/auth.middleware'
 // Route Klaim oleh Penerima / Pengguna
 router.post('/', verifyToken, klaimController.createClaim);
 router.get('/my-claims', verifyToken, klaimController.getMyClaims);
+// Static paths must come before '/:id', or '/incoming' is read as an id.
+router.get('/incoming', verifyToken, requireRole('DONATUR', 'ADMIN'), klaimController.getIncomingClaims);
 router.get('/:id', verifyToken, klaimController.getById);
 router.patch('/:id/cancel', verifyToken, klaimController.cancelClaim);
 
@@ -18,7 +20,6 @@ router.patch('/:id/cancel', verifyToken, klaimController.cancelClaim);
 router.patch('/:id/decision', verifyToken, requireRole('DONATUR', 'ADMIN'), klaimController.decisionClaim);
 
 // Route Donatur & Relawan
-router.get('/incoming', verifyToken, requireRole('DONATUR', 'ADMIN'), klaimController.getIncomingClaims);
 router.post('/verify', verifyToken, requireRole('DONATUR', 'RELAWAN', 'ADMIN'), klaimController.verifyPickup);
 
 module.exports = router;

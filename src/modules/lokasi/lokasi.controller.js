@@ -58,7 +58,7 @@ class LokasiController {
 
   async create(req, res, next) {
     try {
-      const { name, address, latitude, longitude, openHour, closeHour, picName, picPhone } = req.body;
+      const { name, address, latitude, longitude, openHour, closeHour, openTime, closeTime, picName, picPhone, note } = req.body;
       if (!name || !address || latitude === undefined || longitude === undefined) {
         return sendError(res, {
           statusCode: 400,
@@ -73,8 +73,11 @@ class LokasiController {
         longitude,
         openHour,
         closeHour,
+        openTime,
+        closeTime,
         picName,
         picPhone,
+        note,
       });
 
       return sendSuccess(res, {

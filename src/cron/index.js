@@ -14,9 +14,9 @@ function initCronJobs() {
 
       // Cari klaim hangus
       const expiredClaimsRes = await client.query(`
-        SELECT c.id, c.donation_id, c.portion_count, c.recipient_id, c.claim_code
+        SELECT c.id, c.donation_id, c.portion_count, c.recipient_id, c.claim_code, c.status
         FROM claims c
-        WHERE c.status = 'MENUNGGU_PENGAMBILAN' AND c.expires_at < NOW()
+        WHERE c.status IN ('MENUNGGU_PERSETUJUAN', 'MENUNGGU_PENGAMBILAN') AND c.expires_at < NOW()
         FOR UPDATE
       `);
 
@@ -41,8 +41,8 @@ function initCronJobs() {
         // Catat log
         await client.query(
           `INSERT INTO claim_logs (claim_id, from_status, to_status, notes)
-           VALUES ($1, 'MENUNGGU_PENGAMBILAN', 'BATAL_KEDALUWARSA', 'Otomatis dibatalkan sistem karena melewati batas waktu pengambilan.')`,
-          [claim.id]
+           VALUES ($1, $2, 'BATAL_KEDALUWARSA', 'Otomatis dibatalkan sistem karena melewati batas waktu pengambilan.')`,
+          [claim.id, claim.status]
         );
 
         // Kirim notifikasi

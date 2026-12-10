@@ -65,9 +65,8 @@ class KlaimService {
     await client.query(
       `UPDATE claims
        SET 
-         status = 'MENUNGGU_PENGAMBILAN',
-         expires_at = $1,
-         decided_at = CURRENT_TIMESTAMP
+         status = 'MENUNGGU_PERSETUJUAN',
+         expires_at = $1
        WHERE id = $2`,
       [expiresAt, nextClaim.id]
     );
@@ -75,7 +74,7 @@ class KlaimService {
     // 6. Catat log riwayat
     await client.query(
       `INSERT INTO claim_logs (claim_id, from_status, to_status, notes)
-       VALUES ($1, 'ANTRE', 'MENUNGGU_PENGAMBILAN', 'Otomatis maju dari antrean FIFO.')`,
+       VALUES ($1, 'ANTRE', 'MENUNGGU_PERSETUJUAN', 'Otomatis maju dari antrean FIFO, menunggu persetujuan pendonor.')`,
       [nextClaim.id]
     );
 
@@ -274,7 +273,7 @@ class KlaimService {
         INSERT INTO claims (
           donation_id, recipient_id, portion_count, claim_code, qr_payload, status, queue_order, expires_at
         ) VALUES (
-          $1, $2, $3, $4, $5, 'MENUNGGU_PENGAMBILAN', 0, $6
+          $1, $2, $3, $4, $5, 'MENUNGGU_PERSETUJUAN', 0, $6
         )
         RETURNING id, donation_id, recipient_id, portion_count, claim_code, qr_payload, status, queue_order, expires_at, claimed_at
       `;
@@ -302,7 +301,7 @@ class KlaimService {
       // Catat log
       await client.query(
         `INSERT INTO claim_logs (claim_id, from_status, to_status, notes)
-         VALUES ($1, NULL, 'MENUNGGU_PENGAMBILAN', 'Klaim berhasil dibuat oleh penerima.')`,
+         VALUES ($1, NULL, 'MENUNGGU_PERSETUJUAN', 'Klaim dibuat, menunggu persetujuan pendonor.')`,
         [claim.id]
       );
 
@@ -372,7 +371,13 @@ class KlaimService {
         throw error;
       }
 
-      if (claim.status === 'SELESAI' || claim.status === 'DITOLAK' || claim.status === 'DIBATALKAN_PENGGUNA') {
+      const isAccept = act === 'ACCEPT' || act === 'TERIMA';
+      // Accept only a claim that holds portions and awaits a decision; reject
+      // also works on queued (ANTRE) or already accepted claims.
+      const allowed = isAccept
+        ? ['MENUNGGU_PERSETUJUAN']
+        : ['MENUNGGU_PERSETUJUAN', 'ANTRE', 'MENUNGGU_PENGAMBILAN'];
+      if (!allowed.includes(claim.status)) {
         const error = new Error(`Klaim tidak dapat diproses lagi (Status saat ini: ${claim.status}).`);
         error.statusCode = 400;
         throw error;
@@ -711,6 +716,8 @@ class KlaimService {
         c.id,
         c.donation_id AS "donationId",
         d.title AS "donationTitle",
+        c.recipient_id AS "recipientId",
+        d.donor_id AS "donorId",
         donor.full_name AS "donorName",
         donor.phone AS "donorPhone",
         c.portion_count AS "quantity",
