@@ -105,6 +105,11 @@ class KlaimService {
       error.statusCode = 400;
       throw error;
     }
+    if (portionCount > 2) {
+      const error = new Error('Maksimal klaim adalah 2 porsi per transaksi.');
+      error.statusCode = 400;
+      throw error;
+    }
 
     const client = await db.getClient();
 
@@ -127,6 +132,22 @@ class KlaimService {
       }
 
       const donation = donationRes.rows[0];
+
+      // 1b. Donatur tidak boleh mengklaim donasinya sendiri
+      if (donation.donor_id === recipientId) {
+        const error = new Error('Donatur tidak dapat mengklaim donasi makanannya sendiri.');
+        error.statusCode = 403;
+        throw error;
+      }
+
+      // 1c. Jumlah porsi tidak boleh melebihi total porsi donasi
+      if (portionCount > donation.total_portions) {
+        const error = new Error(
+          `Jumlah porsi yang diminta (${portionCount}) melebihi total porsi donasi (${donation.total_portions}).`
+        );
+        error.statusCode = 400;
+        throw error;
+      }
 
       // 2. Evaluasi kondisi aktif dan masa berlaku
       if (donation.status === 'KEDALUWARSA' || donation.status === 'DIBATALKAN') {
