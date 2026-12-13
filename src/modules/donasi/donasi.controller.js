@@ -90,7 +90,12 @@ class DonasiController {
     try {
       const donorId = req.user.id;
       const { id } = req.params;
-      const updated = await donasiService.updateDonation(donorId, id, req.body);
+      const updated = await donasiService.updateDonation(
+        donorId,
+        id,
+        req.body,
+        req.files || []
+      );
       return sendSuccess(res, {
         statusCode: 200,
         message: 'Donasi berhasil diperbarui.',

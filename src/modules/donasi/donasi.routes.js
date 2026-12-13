@@ -25,7 +25,13 @@ router.post(
   donasiController.create
 );
 
-router.put('/:id', verifyToken, requireRole('DONATUR', 'ADMIN'), donasiController.update);
+router.put(
+  '/:id',
+  verifyToken,
+  requireRole('DONATUR', 'ADMIN'),
+  uploadDonationPhotos.array('photos', 5),
+  donasiController.update
+);
 router.patch('/:id/cancel', verifyToken, requireRole('DONATUR', 'ADMIN'), donasiController.cancel);
 
 module.exports = router;

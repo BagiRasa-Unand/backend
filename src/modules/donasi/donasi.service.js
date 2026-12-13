@@ -264,7 +264,7 @@ class DonasiService {
     }
   }
 
-  async updateDonation(donorId, id, data) {
+  async updateDonation(donorId, id, data, files = []) {
     const current = await this.getDonationById(id);
 
     if (current.donorId !== donorId) {
@@ -328,19 +328,46 @@ class DonasiService {
       RETURNING id
     `;
 
-    await db.query(sql, [
-      title,
-      description,
-      isHalal,
-      isUrgent,
-      pickupEndAt,
-      expiresAt,
-      id,
-      newTotal,
-      newRemaining,
-      categoryId ? parseInt(categoryId, 10) : null,
-      pickupPointId || null,
-    ]);
+    const client = await db.getClient();
+    try {
+      await client.query('BEGIN');
+      await client.query(sql, [
+        title,
+        description,
+        isHalal,
+        isUrgent,
+        pickupEndAt,
+        expiresAt,
+        id,
+        newTotal,
+        newRemaining,
+        categoryId ? parseInt(categoryId, 10) : null,
+        pickupPointId || null,
+      ]);
+
+      if (files.length > 0) {
+        await client.query(
+          'DELETE FROM donation_photos WHERE donation_id = $1',
+          [id]
+        );
+
+        for (let i = 0; i < files.length; i++) {
+          const photoUrl = `/uploads/donations/${files[i].filename}`;
+          await client.query(
+            'INSERT INTO donation_photos (donation_id, photo_url, is_primary) VALUES ($1, $2, $3)',
+            [id, photoUrl, i === 0]
+          );
+        }
+      }
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
     return await this.getDonationById(id);
   }
 
