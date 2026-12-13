@@ -112,7 +112,51 @@ class NotifikasiService {
     });
   }
 
+  async ensurePickupReminders(userId) {
+    const dueRes = await db.query(
+      `SELECT
+         c.id AS claim_id,
+         c.claim_code,
+         c.donation_id,
+         d.title AS food_name,
+         p.name AS pickup_point_name,
+         GREATEST(1, CEIL(EXTRACT(EPOCH FROM (d.expires_at - NOW())) / 60))::int AS minutes_left
+       FROM claims c
+       JOIN donations d ON c.donation_id = d.id
+       JOIN pickup_points p ON d.pickup_point_id = p.id
+       WHERE c.recipient_id = $1
+         AND c.status = 'MENUNGGU_PENGAMBILAN'
+         AND d.expires_at > NOW()
+         AND d.expires_at <= NOW() + INTERVAL '30 MINUTES'
+         AND NOT EXISTS (
+           SELECT 1
+           FROM notifications n
+           WHERE n.user_id = $1
+             AND n.metadata->>'type' = 'PICKUP_REMINDER_30M'
+             AND n.metadata->>'claimId' = c.id::text
+         )`,
+      [userId]
+    );
+
+    for (const row of dueRes.rows) {
+      await this.createNotification(userId, {
+        title: '⏰ Segera Ambil Makananmu!',
+        body: `Batas pengambilan "${row.food_name}" tinggal ${row.minutes_left} menit lagi di ${row.pickup_point_name} (Kode: ${row.claim_code}).`,
+        metadata: {
+          type: 'PICKUP_REMINDER_30M',
+          claimId: row.claim_id,
+          donationId: row.donation_id,
+          claimCode: row.claim_code,
+        },
+      });
+    }
+  }
+
   async getUserNotifications(userId, { limit = 30 } = {}) {
+    await this.ensurePickupReminders(userId).catch((e) => {
+      console.warn('⚠️ Gagal memeriksa pengingat pengambilan:', e.message);
+    });
+
     const sql = `
       SELECT id, title, body, metadata, is_read AS "isRead", created_at AS "createdAt"
       FROM notifications
