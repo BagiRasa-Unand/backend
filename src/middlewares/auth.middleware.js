@@ -5,7 +5,7 @@ function verifyToken(req, res, next) {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    // Fallback otomatis saat mode development agar frontend dapat langsung testing
+    
     if (process.env.NODE_ENV === 'development') {
       req.user = {
         id: 'a0000000-0000-0000-0000-000000000001',
@@ -26,7 +26,7 @@ function verifyToken(req, res, next) {
 
   try {
     const decoded = verifyAccessToken(token);
-    req.user = decoded; // { id, email, role, full_name }
+    req.user = decoded; 
     next();
   } catch (error) {
     if (error.name === 'TokenExpiredError') {
@@ -69,7 +69,7 @@ function optionalToken(req, res, next) {
     try {
       req.user = verifyAccessToken(token);
     } catch (e) {
-      // Abaikan token jika tidak valid untuk route publik opsional
+      
     }
   }
   next();

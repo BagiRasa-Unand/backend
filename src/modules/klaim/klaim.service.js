@@ -3,12 +3,12 @@ const { generateClaimCode, generateQRPayload } = require('../../utils/code.util'
 const notifikasiService = require('../notifikasi/notifikasi.service');
 
 class KlaimService {
-  /**
-   * Helper internal: Mempromosikan antrean FIFO berikutnya saat kuota tersedia kembali.
-   * Dijalankan dalam transaksi yang sama.
-   */
+     
+                                                                                        
+                                          
+     
   async promoteNextInQueue(client, donationId) {
-    // 1. Ambil donasi dengan FOR UPDATE untuk melihat kuota tersisa
+    
     const donRes = await client.query(
       `SELECT id, remaining_portions, status, expires_at, title 
        FROM donations 
@@ -20,12 +20,12 @@ class KlaimService {
     if (donRes.rows.length === 0) return null;
     const donation = donRes.rows[0];
 
-    // Jika donasi sudah tidak aktif atau kuota 0, tidak bisa mempromosikan
+    
     if (donation.remaining_portions <= 0 || donation.status === 'KEDALUWARSA' || donation.status === 'DIBATALKAN') {
       return null;
     }
 
-    // 2. Ambil antrean FIFO terdepan
+    
     const queuedRes = await client.query(
       `SELECT c.id, c.recipient_id, c.portion_count, c.claim_code, c.queue_order
        FROM claims c
@@ -39,12 +39,12 @@ class KlaimService {
     if (queuedRes.rows.length === 0) return null;
     const nextClaim = queuedRes.rows[0];
 
-    // 3. Evaluasi apakah kuota mencukupi porsi yang diminta
+    
     if (donation.remaining_portions < nextClaim.portion_count) {
-      return null; // Kuota belum cukup untuk klaim ini, tetap antre
+      return null; 
     }
 
-    // 4. Kurangi stok dan update status donasi
+    
     const newRemaining = donation.remaining_portions - nextClaim.portion_count;
     await client.query(
       `UPDATE donations
@@ -56,7 +56,7 @@ class KlaimService {
       [newRemaining, donationId]
     );
 
-    // 5. Update klaim dari ANTRE menjadi MENUNGGU_PENGAMBILAN
+    
     const now = new Date();
     const twoHoursLater = new Date(now.getTime() + 2 * 60 * 60 * 1000);
     const donationExpiry = new Date(donation.expires_at);
@@ -71,14 +71,14 @@ class KlaimService {
       [expiresAt, nextClaim.id]
     );
 
-    // 6. Catat log riwayat
+    
     await client.query(
       `INSERT INTO claim_logs (claim_id, from_status, to_status, notes)
        VALUES ($1, 'ANTRE', 'MENUNGGU_PERSETUJUAN', 'Otomatis maju dari antrean FIFO, menunggu persetujuan pendonor.')`,
       [nextClaim.id]
     );
 
-    // 7. Notifikasi ke pengguna yang berhasil naik antrean
+    
     notifikasiService.notifyClaimStatus({
       claimId: nextClaim.id,
       recipientId: nextClaim.recipient_id,
@@ -86,7 +86,7 @@ class KlaimService {
       claimCode: nextClaim.claim_code,
     }).catch((e) => console.warn('⚠️ Gagal kirim notif promosi antrean:', e.message));
 
-    // Rekursif: Cek apakah sisa kuota masih bisa mempromosikan antrean berikutnya
+    
     if (newRemaining > 0) {
       await this.promoteNextInQueue(client, donationId);
     }
@@ -94,10 +94,10 @@ class KlaimService {
     return nextClaim;
   }
 
-  /**
-   * Prosedur Kritis: Pengajuan Klaim Makanan (Anti Race-Condition + FIFO Queue)
-   * Sesuai PRD Section 3.4, 6, & 10.3
-   */
+     
+                                                                                
+                                      
+     
   async createClaim({ donationId, recipientId, requestedPortion = 1, hoursValid = 2 }) {
     const portionCount = parseInt(requestedPortion, 10);
     if (isNaN(portionCount) || portionCount <= 0) {
@@ -116,7 +116,7 @@ class KlaimService {
     try {
       await client.query('BEGIN');
 
-      // 1. Kunci baris donasi dengan FOR UPDATE agar transaksi konkuren menunggu
+      
       const selectDonationSql = `
         SELECT id, donor_id, title, remaining_portions, total_portions, status, expires_at
         FROM donations
@@ -133,14 +133,14 @@ class KlaimService {
 
       const donation = donationRes.rows[0];
 
-      // 1b. Donatur tidak boleh mengklaim donasinya sendiri
+      
       if (donation.donor_id === recipientId) {
         const error = new Error('Donatur tidak dapat mengklaim donasi makanannya sendiri.');
         error.statusCode = 403;
         throw error;
       }
 
-      // 1c. Jumlah porsi tidak boleh melebihi total porsi donasi
+      
       if (portionCount > donation.total_portions) {
         const error = new Error(
           `Jumlah porsi yang diminta (${portionCount}) melebihi total porsi donasi (${donation.total_portions}).`
@@ -149,7 +149,7 @@ class KlaimService {
         throw error;
       }
 
-      // 2. Evaluasi kondisi aktif dan masa berlaku
+      
       if (donation.status === 'KEDALUWARSA' || donation.status === 'DIBATALKAN') {
         const error = new Error(`Donasi tidak tersedia lagi (Status: ${donation.status}).`);
         error.statusCode = 400;
@@ -163,7 +163,7 @@ class KlaimService {
         throw error;
       }
 
-      // Cek apakah user yang sama sudah punya klaim aktif atau antre pada donasi ini
+      
       const activeClaimRes = await client.query(
         `SELECT id, status, claim_code 
          FROM claims 
@@ -181,7 +181,7 @@ class KlaimService {
         throw error;
       }
 
-      // Cek apakah sudah ada antrean aktif pada donasi ini
+      
       const queueCheckRes = await client.query(
         "SELECT COUNT(*)::int AS count FROM claims WHERE donation_id = $1 AND status = 'ANTRE'",
         [donationId]
@@ -190,11 +190,11 @@ class KlaimService {
 
       const claimCode = generateClaimCode();
 
-      // =========================================================================
-      // CABANG A: Masuk Antrean FIFO jika kuota tidak cukup ATAU sudah ada antrean
-      // =========================================================================
+      
+      
+      
       if (hasExistingQueue || donation.remaining_portions < portionCount || donation.status === 'HABIS') {
-        // Ambil nomor urutan antrean berikutnya
+        
         const orderRes = await client.query(
           "SELECT COALESCE(MAX(queue_order), 0)::int + 1 AS next_order FROM claims WHERE donation_id = $1",
           [donationId]
@@ -224,7 +224,7 @@ class KlaimService {
           claimCode,
           tempQr,
           queueOrder,
-          donation.expires_at, // Batas antrean mengikuti masa berlaku donasi
+          donation.expires_at, 
         ]);
 
         const claim = queueRes.rows[0];
@@ -237,7 +237,7 @@ class KlaimService {
         await client.query('UPDATE claims SET qr_payload = $1 WHERE id = $2', [realQr, claim.id]);
         claim.qr_payload = realQr;
 
-        // Catat log
+        
         await client.query(
           `INSERT INTO claim_logs (claim_id, from_status, to_status, notes)
            VALUES ($1, NULL, 'ANTRE', $2)`,
@@ -246,7 +246,7 @@ class KlaimService {
 
         await client.query('COMMIT');
 
-        // Notifikasi ke penerima bahwa klaim masuk antrean
+        
         notifikasiService.createNotification(recipientId, {
           title: '⏳ Masuk Antrean Klaim (FIFO)',
           body: `Permintaan ${portionCount} porsi "${donation.title}" masuk dalam antrean (Urutan ke-${queueOrder}).`,
@@ -264,9 +264,9 @@ class KlaimService {
         return detail;
       }
 
-      // =========================================================================
-      // CABANG B: Kuota cukup & antrean kosong -> Klaim langsung aktif
-      // =========================================================================
+      
+      
+      
       const newRemaining = donation.remaining_portions - portionCount;
       const updateDonationSql = `
         UPDATE donations
@@ -278,7 +278,7 @@ class KlaimService {
       `;
       await client.query(updateDonationSql, [newRemaining, donationId]);
 
-      // Batas waktu ambil: 2 jam dari sekarang atau batas donasi (mana yang lebih dulu)
+      
       const twoHours = new Date(Date.now() + hoursValid * 60 * 60 * 1000);
       const donExpiry = new Date(donation.expires_at);
       const expiresAt = twoHours < donExpiry ? twoHours : donExpiry;
@@ -319,7 +319,7 @@ class KlaimService {
       await client.query('UPDATE claims SET qr_payload = $1 WHERE id = $2', [realQr, claim.id]);
       claim.qr_payload = realQr;
 
-      // Catat log
+      
       await client.query(
         `INSERT INTO claim_logs (claim_id, from_status, to_status, notes)
          VALUES ($1, NULL, 'MENUNGGU_PERSETUJUAN', 'Klaim dibuat, menunggu persetujuan pendonor.')`,
@@ -328,7 +328,7 @@ class KlaimService {
 
       await client.query('COMMIT');
 
-      // Trigger notifikasi ke pendonor
+      
       notifikasiService.createNotification(donation.donor_id, {
         title: '📥 Klaim Baru Masuk',
         body: `Seseorang telah mengklaim ${portionCount} porsi "${donation.title}".`,
@@ -350,10 +350,10 @@ class KlaimService {
     }
   }
 
-  /**
-   * REST API Keputusan Pendonor: Terima atau Tolak klaim masuk
-   * Sesuai PRD Section 3.4, 7.2 D, & 10.3
-   */
+     
+                                                               
+                                          
+     
   async decisionClaim({ claimId, donorId, action, reason }) {
     const act = (action || '').toUpperCase();
     if (act !== 'ACCEPT' && act !== 'REJECT' && act !== 'TERIMA' && act !== 'TOLAK') {
@@ -385,7 +385,7 @@ class KlaimService {
 
       const claim = res.rows[0];
 
-      // Verifikasi pemilik listing donasi
+      
       if (claim.donor_id !== donorId) {
         const error = new Error('Anda tidak memiliki izin mengambil keputusan untuk klaim donasi ini.');
         error.statusCode = 403;
@@ -393,8 +393,8 @@ class KlaimService {
       }
 
       const isAccept = act === 'ACCEPT' || act === 'TERIMA';
-      // Accept only a claim that holds portions and awaits a decision; reject
-      // also works on queued (ANTRE) or already accepted claims.
+      
+      
       const allowed = isAccept
         ? ['MENUNGGU_PERSETUJUAN']
         : ['MENUNGGU_PERSETUJUAN', 'ANTRE', 'MENUNGGU_PENGAMBILAN'];
@@ -404,9 +404,9 @@ class KlaimService {
         throw error;
       }
 
-      // ==========================
-      // KASUS 1: Pendonor MENERIMA
-      // ==========================
+      
+      
+      
       if (act === 'ACCEPT' || act === 'TERIMA') {
         await client.query(
           `UPDATE claims 
@@ -433,12 +433,12 @@ class KlaimService {
         return await this.getClaimById(claimId);
       }
 
-      // ==========================
-      // KASUS 2: Pendonor MENOLAK
-      // ==========================
+      
+      
+      
       const rejectReason = reason || 'Ditolak oleh pendonor';
 
-      // Update klaim menjadi DITOLAK
+      
       await client.query(
         `UPDATE claims 
          SET status = 'DITOLAK', reject_reason = $1, decided_at = CURRENT_TIMESTAMP 
@@ -446,7 +446,7 @@ class KlaimService {
         [rejectReason, claimId]
       );
 
-      // Kembalikan kuota jika klaim sebelumnya memegang porsi (bukan dalam status antre)
+      
       if (claim.status === 'MENUNGGU_PENGAMBILAN' || claim.status === 'MENUNGGU_PERSETUJUAN') {
         await client.query(
           `UPDATE donations
@@ -465,7 +465,7 @@ class KlaimService {
         [claimId, claim.status, rejectReason]
       );
 
-      // AUTO-PROMOTION FIFO: Majukan antrean berikutnya jika ada
+      
       await this.promoteNextInQueue(client, claim.donation_id);
 
       await client.query('COMMIT');
@@ -487,9 +487,9 @@ class KlaimService {
     }
   }
 
-  /**
-   * Pembatalan Klaim oleh Pengguna / Pemohon (dengan Auto-Promotion FIFO)
-   */
+     
+                                                                          
+     
   async cancelClaim({ claimId, userId, reason }) {
     const client = await db.getClient();
 
@@ -525,13 +525,13 @@ class KlaimService {
         throw error;
       }
 
-      // 1. Update status klaim menjadi DIBATALKAN_PENGGUNA
+      
       await client.query(
         "UPDATE claims SET status = 'DIBATALKAN_PENGGUNA' WHERE id = $1",
         [claimId]
       );
 
-      // 2. Kembalikan kuota porsi ke tabel donasi jika klaim sebelumnya memegang stok
+      
       if (claim.status === 'MENUNGGU_PENGAMBILAN' || claim.status === 'MENUNGGU_PERSETUJUAN') {
         await client.query(
           `UPDATE donations
@@ -544,19 +544,19 @@ class KlaimService {
         );
       }
 
-      // 3. Catat log
+      
       await client.query(
         `INSERT INTO claim_logs (claim_id, from_status, to_status, notes)
          VALUES ($1, $2, 'DIBATALKAN_PENGGUNA', $3)`,
         [claimId, claim.status, reason || 'Dibatalkan oleh pengguna']
       );
 
-      // 4. Auto-promotion FIFO jika ada antrean
+      
       await this.promoteNextInQueue(client, claim.donation_id);
 
       await client.query('COMMIT');
 
-      // Notifikasi
+      
       notifikasiService.notifyClaimStatus({
         claimId,
         recipientId: claim.recipient_id,
@@ -575,10 +575,10 @@ class KlaimService {
     }
   }
 
-  /**
-   * Verifikasi serah terima makanan fisik dengan Kode Unik / QR
-   * Sesuai PRD Section 3.4 & 10.3
-   */
+     
+                                                                
+                                  
+     
   async verifyPickup({ claimCode, qrPayload, verifierId }) {
     const client = await db.getClient();
 
@@ -629,7 +629,7 @@ class KlaimService {
         throw error;
       }
 
-      // Update status menjadi SELESAI
+      
       await client.query(
         `UPDATE claims 
          SET status = 'SELESAI', completed_at = CURRENT_TIMESTAMP 
@@ -637,7 +637,7 @@ class KlaimService {
         [claim.id]
       );
 
-      // Catat log
+      
       await client.query(
         `INSERT INTO claim_logs (claim_id, from_status, to_status, notes)
          VALUES ($1, 'MENUNGGU_PENGAMBILAN', 'SELESAI', 'Verifikasi penyerahan makanan fisik berhasil.')`,
@@ -646,7 +646,7 @@ class KlaimService {
 
       await client.query('COMMIT');
 
-      // Notifikasi ke penerima
+      
       notifikasiService.notifyClaimStatus({
         claimId: claim.id,
         recipientId: claim.recipient_id,
@@ -664,9 +664,9 @@ class KlaimService {
     }
   }
 
-  /**
-   * Detail tiket klaim tunggal
-   */
+     
+                               
+     
   async getClaimById(id) {
     const sql = `
       SELECT 
@@ -728,9 +728,9 @@ class KlaimService {
     return res.rows[0];
   }
 
-  /**
-   * Riwayat klaim milik pengguna (Klaim Saya)
-   */
+     
+                                              
+     
   async getMyClaims(recipientId) {
     const sql = `
       SELECT 
@@ -784,9 +784,9 @@ class KlaimService {
     return res.rows;
   }
 
-  /**
-   * Daftar klaim masuk untuk donatur (Permintaan Masuk)
-   */
+     
+                                                        
+     
   async getIncomingClaims(donorId, statusFilter) {
     let sql = `
       SELECT 

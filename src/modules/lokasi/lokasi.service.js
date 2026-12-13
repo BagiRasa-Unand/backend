@@ -43,7 +43,7 @@ class LokasiService {
       throw error;
     }
 
-    // PostGIS Query menggunakan geography type untuk kalkulasi jarak akurat dalam satuan meter
+    
     const sql = `
       SELECT 
         p.id,
@@ -178,7 +178,7 @@ class LokasiService {
   }
 
   async deletePickupPoint(id) {
-    // Cek keterkaitan donasi aktif
+    
     const checkDonations = await db.query(
       "SELECT id FROM donations WHERE pickup_point_id = $1 AND status = 'TERSEDIA'",
       [id]
@@ -190,7 +190,7 @@ class LokasiService {
       throw error;
     }
 
-    // Soft delete dengan menonaktifkan is_active = FALSE
+    
     const sql = `
       UPDATE pickup_points 
       SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP 

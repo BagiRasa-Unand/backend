@@ -22,7 +22,7 @@ if (config.firebase.serviceAccountPath) {
     console.warn(`⚠️ File service account Firebase tidak ditemukan di: ${resolvedPath}. Push notification FCM dalam mode simulasi.`);
   }
 } else {
-  // Mode simulasi / dev
+  
   console.log('ℹ️ Firebase FCM: Belum ada kredensial service account (dev mode simulasi aktif).');
 }
 

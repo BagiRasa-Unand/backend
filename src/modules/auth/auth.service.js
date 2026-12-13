@@ -5,7 +5,7 @@ const { generateAccessToken, generateRefreshToken, verifyRefreshToken } = requir
 const SELF_SERVICE_ROLES = ['PENERIMA', 'DONATUR'];
 const USER_COLUMNS = 'id, email, full_name, phone, role, roles::text[] AS roles, avatar_url, created_at';
 
-/** Normalisasi kolom `roles` menjadi array string meskipun driver pg mengembalikan literal PostgreSQL `{A,B}`. */
+                                                                                                                  
 function normalizeUserRoles(user) {
   if (!user) return user;
   let roles = user.roles;
@@ -28,7 +28,7 @@ function httpError(message, statusCode) {
   return error;
 }
 
-/** Peran aktif dipakai di token; `roles` berisi semua peran milik pengguna. */
+                                                                               
 function issueTokens(user, activeRole) {
   const payload = {
     id: user.id,
@@ -44,16 +44,16 @@ function issueTokens(user, activeRole) {
   };
 }
 
-/** Peran yang diminta jika dimiliki; selain itu peran utama. */
+                                                                
 function pickRole(user, requested) {
   if (requested && user.roles.includes(requested)) return requested;
   return user.roles.includes(user.role) ? user.role : user.roles[0];
 }
 
 class AuthService {
-  /**
-   * Mengecek apakah email sudah terdaftar untuk auto-fill saat daftar peran kedua.
-   */
+     
+                                                                                   
+     
   async checkEmail(rawEmail) {
     const email = String(rawEmail).trim().toLowerCase();
     const res = await db.query(
@@ -76,14 +76,14 @@ class AuthService {
     };
   }
 
-  /**
-   * `roles` boleh berisi satu atau dua peran (PENERIMA dan/atau DONATUR).
-   * `role` tunggal tetap diterima untuk klien lama.
-   * Jika email sudah terdaftar dan identitas (nama, no. HP, password) cocok,
-   * peran baru ditambahkan ke akun yang sama (1 email = 1 UUID).
-   */
+     
+                                                                          
+                                                    
+                                                                             
+                                                                 
+     
   async register({ email, password, fullName, phone, role, roles }) {
-    // Email disimpan huruf kecil agar login tidak peka huruf besar/kecil
+    
     email = String(email).trim().toLowerCase();
     const cleanName = String(fullName).trim();
     const cleanPhone = phone != null ? String(phone).trim() : '';
@@ -91,7 +91,7 @@ class AuthService {
     let wanted = Array.isArray(roles) && roles.length > 0 ? roles : [role || 'PENERIMA'];
     wanted = [...new Set(wanted.map((r) => String(r).toUpperCase()))];
 
-    // Hanya PENERIMA dan DONATUR yang boleh mendaftar sendiri
+    
     if (!wanted.every((r) => SELF_SERVICE_ROLES.includes(r))) {
       throw httpError('Peran pendaftaran tidak valid.', 400);
     }
@@ -167,7 +167,7 @@ class AuthService {
     return issueTokens(user, pickRole(user));
   }
 
-  /** `role` opsional: peran yang dipilih saat login (untuk akun dua peran). */
+                                                                               
   async login({ email, password, role }) {
     const result = await db.query(
       `SELECT ${USER_COLUMNS}, password_hash, is_active
@@ -221,7 +221,7 @@ class AuthService {
     return issueTokens(user, pickRole(user, role));
   }
 
-  /** Pindah akun: token baru dengan peran lain milik pengguna yang sama. */
+                                                                            
   async switchRole(userId, role) {
     const result = await db.query(
       `SELECT ${USER_COLUMNS}, is_active FROM users WHERE id = $1`,
@@ -259,7 +259,7 @@ class AuthService {
       throw httpError('Pengguna tidak valid atau tidak aktif.', 401);
     }
 
-    // Pertahankan peran aktif sesi ini selama masih dimiliki.
+    
     const { accessToken } = issueTokens(user, pickRole(user, decoded.role));
     return { accessToken };
   }

@@ -71,7 +71,7 @@ class DonasiController {
 
       const donation = await donasiService.createDonation(donorId, req.body, files);
 
-      // Trigger event notifikasi listing donasi baru di background
+      
       notifikasiService.broadcastNewDonation(donation).catch((err) => {
         console.warn('⚠️ Gagal broadcast notifikasi donasi baru:', err.message);
       });

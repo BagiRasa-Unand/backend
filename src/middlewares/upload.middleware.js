@@ -4,7 +4,7 @@ const fs = require('fs');
 
 const uploadDir = path.resolve(__dirname, '../../uploads/donations');
 
-// Pastikan direktori uploads/donations tersedia
+
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
@@ -48,8 +48,8 @@ const uploadDonationPhotos = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 10 * 1024 * 1024, // Maksimal 10 MB per foto
-    files: 5, // Maksimal 5 foto per listing donasi
+    fileSize: 10 * 1024 * 1024, 
+    files: 5, 
   },
 });
 

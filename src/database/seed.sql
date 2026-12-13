@@ -1,10 +1,10 @@
--- ============================================================================
--- SEED DATA BAGIRASA
--- Password default semua user: password123
--- Hash: $2a$10$wK1E745mSgV9s2bXqXqF3evcW78E9V7YqR2hK3vG3wY4tE5vS6p1y (bcrypt 10 rounds)
--- ============================================================================
 
--- 1. Kategori Makanan
+
+
+
+
+
+
 INSERT INTO categories (id, name, slug, icon_url) VALUES 
 (1, 'Makanan Siap Saji', 'makanan-siap-saji', 'assets/icons/food.png'),
 (2, 'Roti & Kue', 'roti-kue', 'assets/icons/bakery.png'),
@@ -16,14 +16,14 @@ ON CONFLICT (id) DO UPDATE SET
     slug = EXCLUDED.slug,
     icon_url = EXCLUDED.icon_url;
 
--- Reset sequence id kategori jika serial
+
 SELECT setval('categories_id_seq', (SELECT MAX(id) FROM categories));
 
--- 2. Dummy Users
--- donor@bagirasa.com (DONATUR)
--- recipient@bagirasa.com (PENERIMA)
--- volunteer@bagirasa.com (RELAWAN)
--- admin@bagirasa.com (ADMIN)
+
+
+
+
+
 INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active) VALUES
 ('a0000000-0000-0000-0000-000000000001', 'donor@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Warung Bu Siti (Donatur)', '081234567890', 'DONATUR', true),
 ('a0000000-0000-0000-0000-000000000002', 'recipient@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Ahmad Fadillah (Mahasiswa)', '081234567891', 'PENERIMA', true),
@@ -32,12 +32,12 @@ INSERT INTO users (id, email, password_hash, full_name, phone, role, is_active) 
 ('a0000000-0000-0000-0000-000000000005', 'dual@bagirasa.com', '$2a$10$x8Xq99EwJ.mC.B70e4iE9.YhYQ9XoN.1F0N9m5o8i.gOq1z5r9aWy', 'Rina Pratiwi (Mahasiswa & Donatur)', '081234567893', 'PENERIMA', true)
 ON CONFLICT (id) DO NOTHING;
 
--- Peran yang dimiliki tiap akun. dual@bagirasa.com punya dua peran.
+
 UPDATE users SET roles = ARRAY[role] WHERE NOT (role = ANY(roles));
 UPDATE users SET roles = ARRAY['PENERIMA', 'DONATUR']::user_role_enum[]
 WHERE email = 'dual@bagirasa.com';
 
--- 3. Dummy Pickup Points (Area Kampus Unand & Limau Manis)
+
 INSERT INTO pickup_points (id, name, address, location, latitude, longitude, open_hour, close_hour, pic_name, pic_phone, is_active) VALUES
 (
     'b0000000-0000-0000-0000-000000000001',
@@ -158,7 +158,7 @@ INSERT INTO pickup_points (id, name, address, location, latitude, longitude, ope
 )
 ON CONFLICT (id) DO NOTHING;
 
--- 4. Dummy Listing Donasi Makanan
+
 INSERT INTO donations (
     id, donor_id, pickup_point_id, category_id, title, description,
     total_portions, remaining_portions, is_halal, is_urgent,
@@ -198,7 +198,7 @@ INSERT INTO donations (
 )
 ON CONFLICT (id) DO NOTHING;
 
--- 5. Dummy Photo Donasi
+
 INSERT INTO donation_photos (donation_id, photo_url, is_primary) VALUES
 ('c0000000-0000-0000-0000-000000000001', '/uploads/donations/sample_nasi_ayam.jpg', true),
 ('c0000000-0000-0000-0000-000000000002', '/uploads/donations/sample_roti.jpg', true)

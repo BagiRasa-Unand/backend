@@ -1,6 +1,6 @@
-/**
- * Response Utility standar sesuai PRD BagiRasa (Section 7.1)
- */
+   
+                                                             
+   
 function sendSuccess(res, { statusCode = 200, message = 'Berhasil', data = null, meta = undefined }) {
   const responseBody = {
     success: true,

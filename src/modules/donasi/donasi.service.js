@@ -24,7 +24,7 @@ class DonasiService {
       params.push(status);
       conditions.push(`d.status = $${params.length}`);
     } else if (!status) {
-      // Donasi yang dihapus (dibatalkan) pendonor tidak ditampilkan ke siapa pun.
+      
       conditions.push(`d.status <> 'DIBATALKAN'`);
     }
 
@@ -55,12 +55,12 @@ class DonasiService {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    // Total Count
+    
     const countSql = `SELECT COUNT(*) FROM donations d ${whereClause}`;
     const countRes = await db.query(countSql, params);
     const total = parseInt(countRes.rows[0].count, 10);
 
-    // Data query dengan join foto dan lokasi
+    
     params.push(limit);
     const limitParam = `$${params.length}`;
     params.push(offset);
@@ -239,7 +239,7 @@ class DonasiService {
 
       const donation = donationRes.rows[0];
 
-      // Simpan foto makanan
+      
       if (files && files.length > 0) {
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
@@ -285,8 +285,8 @@ class DonasiService {
       pickupPointId,
     } = data;
 
-    // Jumlah porsi baru: sisa ikut bergeser sebesar selisihnya. Tidak boleh
-    // lebih kecil dari porsi yang sudah diklaim.
+    
+    
     let newTotal = null;
     let newRemaining = null;
     if (totalPortions !== undefined && totalPortions !== null) {

@@ -12,7 +12,7 @@ async function query(text, params) {
   const res = await pool.query(text, params);
   const duration = Date.now() - start;
   if (config.nodeEnv === 'development') {
-    // Logging query execution in debug/dev mode if desired
+    
   }
   return res;
 }

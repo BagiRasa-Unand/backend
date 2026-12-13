@@ -3,7 +3,7 @@ const fcmService = require('./fcm.service');
 
 class NotifikasiService {
   async createNotification(userId, { title, body, metadata = {} }) {
-    // 1. Simpan riwayat ke tabel notifications
+    
     const sql = `
       INSERT INTO notifications (user_id, title, body, metadata)
       VALUES ($1, $2, $3, $4)
@@ -13,7 +13,7 @@ class NotifikasiService {
     const res = await db.query(sql, [userId, title, body, JSON.stringify(metadata)]);
     const notification = res.rows[0];
 
-    // 2. Cari token FCM pengguna di user_devices
+    
     const devicesRes = await db.query(
       'SELECT fcm_token FROM user_devices WHERE user_id = $1',
       [userId]
@@ -40,8 +40,8 @@ class NotifikasiService {
 
     const metadata = { type: 'NEW_DONATION', donationId: donation.id };
 
-    // 1. Simpan ke daftar notifikasi in-app semua penerima aktif (kecuali
-    //    pendonornya sendiri), agar tetap muncul walau push FCM tidak aktif.
+    
+    
     await db.query(
       `INSERT INTO notifications (user_id, title, body, metadata)
        SELECT u.id, $1, $2, $3
@@ -50,7 +50,7 @@ class NotifikasiService {
       [title, body, JSON.stringify(metadata), donation.donorId]
     );
 
-    // 2. Push FCM ke perangkat para penerima tersebut
+    
     const recipientsRes = await db.query(
       `SELECT ud.fcm_token
        FROM user_devices ud

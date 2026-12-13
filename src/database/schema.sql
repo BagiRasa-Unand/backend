@@ -1,13 +1,13 @@
--- ============================================================================
--- BAGIRASA DATABASE SCHEMA
--- Target Database: PostgreSQL 15+ with PostGIS
--- ============================================================================
 
--- 1. Ekstensi Wajib
+
+
+
+
+
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "postgis";
 
--- 2. Tipe Enum
+
 DO $$ BEGIN
     CREATE TYPE user_role_enum AS ENUM ('PENERIMA', 'DONATUR', 'RELAWAN', 'ADMIN');
 EXCEPTION
@@ -34,47 +34,47 @@ EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
 
--- 3. Tabel Users
+
 CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(150) NOT NULL,
     phone VARCHAR(30),
-    role user_role_enum NOT NULL DEFAULT 'PENERIMA', -- peran utama (default saat login)
-    roles user_role_enum[] NOT NULL DEFAULT ARRAY['PENERIMA']::user_role_enum[], -- semua peran yang dimiliki
+    role user_role_enum NOT NULL DEFAULT 'PENERIMA', 
+    roles user_role_enum[] NOT NULL DEFAULT ARRAY['PENERIMA']::user_role_enum[], 
     avatar_url TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 4. Tabel Perangkat Pengguna & Token FCM (Push Notif)
+
 CREATE TABLE IF NOT EXISTS user_devices (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     fcm_token TEXT UNIQUE NOT NULL,
-    device_platform VARCHAR(20) DEFAULT 'android', -- android / ios
+    device_platform VARCHAR(20) DEFAULT 'android', 
     last_active_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Satu pengguna bisa memiliki dua peran (mis. PENERIMA + DONATUR).
--- Untuk database lama: tambahkan kolom roles dan isi dari kolom role.
+
+
 ALTER TABLE users ADD COLUMN IF NOT EXISTS roles user_role_enum[] NOT NULL DEFAULT ARRAY['PENERIMA']::user_role_enum[];
 UPDATE users SET roles = ARRAY[role] WHERE NOT (role = ANY(roles));
 
--- Email tidak harus unik; PK cukup id (UUID) agar satu email bisa dipakai mendaftar beberapa akun.
+
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_key;
 CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));
 
 CREATE INDEX IF NOT EXISTS idx_user_devices_user_id ON user_devices(user_id);
 
--- 5. Tabel Titik Lokasi Pengambilan (Pickup Points) dengan Spasial PostGIS
+
 CREATE TABLE IF NOT EXISTS pickup_points (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     name VARCHAR(150) NOT NULL,
     address TEXT NOT NULL,
-    location GEOMETRY(Point, 4326) NOT NULL, -- Format WGS84
+    location GEOMETRY(Point, 4326) NOT NULL, 
     latitude DECIMAL(10, 8) NOT NULL,
     longitude DECIMAL(11, 8) NOT NULL,
     open_hour VARCHAR(10) NOT NULL DEFAULT '08:00',
@@ -86,10 +86,10 @@ CREATE TABLE IF NOT EXISTS pickup_points (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Index Spasial GIST untuk pencarian radius cepat
+
 CREATE INDEX IF NOT EXISTS idx_pickup_points_location ON pickup_points USING GIST(location);
 
--- 6. Tabel Kategori Makanan
+
 CREATE TABLE IF NOT EXISTS categories (
     id SERIAL PRIMARY KEY,
     name VARCHAR(100) UNIQUE NOT NULL,
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS categories (
     icon_url TEXT
 );
 
--- 7. Tabel Donasi Makanan
+
 CREATE TABLE IF NOT EXISTS donations (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     donor_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -122,7 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_donations_status ON donations(status);
 CREATE INDEX IF NOT EXISTS idx_donations_pickup_point ON donations(pickup_point_id);
 CREATE INDEX IF NOT EXISTS idx_donations_expires_at ON donations(expires_at);
 
--- 8. Tabel Foto Donasi
+
 CREATE TABLE IF NOT EXISTS donation_photos (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     donation_id UUID NOT NULL REFERENCES donations(id) ON DELETE CASCADE,
@@ -133,19 +133,19 @@ CREATE TABLE IF NOT EXISTS donation_photos (
 
 CREATE INDEX IF NOT EXISTS idx_donation_photos_donation_id ON donation_photos(donation_id);
 
--- 9. Tabel Klaim Makanan
+
 CREATE TABLE IF NOT EXISTS claims (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     donation_id UUID NOT NULL REFERENCES donations(id) ON DELETE RESTRICT,
     recipient_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     portion_count INT NOT NULL DEFAULT 1 CHECK (portion_count > 0),
-    claim_code VARCHAR(12) UNIQUE NOT NULL, -- Kode unik misal: BGR-7X9A
+    claim_code VARCHAR(12) UNIQUE NOT NULL, 
     qr_payload TEXT NOT NULL,
     status claim_status_enum NOT NULL DEFAULT 'MENUNGGU_PENGAMBILAN',
     queue_order INT DEFAULT 0,
     reject_reason TEXT,
     decided_at TIMESTAMP WITH TIME ZONE,
-    expires_at TIMESTAMP WITH TIME ZONE NOT NULL, -- Batas waktu ambil
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL, 
     claimed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMP WITH TIME ZONE
 );
@@ -156,7 +156,7 @@ CREATE INDEX IF NOT EXISTS idx_claims_code ON claims(claim_code);
 CREATE INDEX IF NOT EXISTS idx_claims_status ON claims(status);
 CREATE INDEX IF NOT EXISTS idx_claims_queue ON claims(donation_id, status, queue_order);
 
--- 10. Tabel Log Riwayat Perubahan Status Klaim
+
 CREATE TABLE IF NOT EXISTS claim_logs (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     claim_id UUID NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS claim_logs (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 11. Tabel Riwayat Notifikasi In-App
+
 CREATE TABLE IF NOT EXISTS notifications (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,

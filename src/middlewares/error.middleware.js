@@ -3,7 +3,7 @@ const { sendError } = require('../utils/response.util');
 function errorHandler(err, req, res, next) {
   console.error('💥 Unhandled Error:', err);
 
-  // Error dari Multer
+  
   if (err.name === 'MulterError') {
     if (err.code === 'LIMIT_FILE_SIZE') {
       return sendError(res, {
@@ -23,9 +23,9 @@ function errorHandler(err, req, res, next) {
     });
   }
 
-  // Error dari PostgreSQL
+  
   if (err.code === '23505') {
-    // Unique violation
+    
     return sendError(res, {
       statusCode: 409,
       message: 'Data sudah ada atau terjadi konflik keunikan (unique constraint violation).',
@@ -34,7 +34,7 @@ function errorHandler(err, req, res, next) {
   }
 
   if (err.code === '23503') {
-    // Foreign key violation
+    
     return sendError(res, {
       statusCode: 400,
       message: 'Referensi data terkait tidak ditemukan (foreign key constraint).',

@@ -111,7 +111,7 @@ class AuthController {
       return sendSuccess(res, {
         statusCode: 200,
         message: 'Data profil berhasil diambil.',
-        // role = peran aktif sesi ini (dari token), roles = semua peran.
+        
         data: { ...user, role: req.user.role || user.role },
       });
     } catch (error) {

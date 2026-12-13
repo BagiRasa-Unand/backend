@@ -1,10 +1,10 @@
 const crypto = require('crypto');
 
-/**
- * Menghasilkan kode unik klaim dengan format: BGR-XXXX (contoh: BGR-7X9A)
- */
+   
+                                                                          
+   
 function generateClaimCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Tanpa huruf/angka ambigu (O, 0, 1, I)
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; 
   let randomPart = '';
   for (let i = 0; i < 4; i++) {
     const randomIndex = crypto.randomInt(0, chars.length);
@@ -13,9 +13,9 @@ function generateClaimCode() {
   return `BGR-${randomPart}`;
 }
 
-/**
- * Menghasilkan string QR payload untuk validasi serah terima di titik ambil
- */
+   
+                                                                            
+   
 function generateQRPayload({ claimId, claimCode, donationId, recipientId }) {
   const payload = {
     app: 'BagiRasa',
