@@ -2,7 +2,9 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 
-const uploadDir = path.resolve(__dirname, '../../uploads/donations');
+const uploadDir = process.env.VERCEL
+  ? path.join('/tmp', 'uploads', 'donations')
+  : path.resolve(__dirname, '../../uploads/donations');
 
 
 if (!fs.existsSync(uploadDir)) {

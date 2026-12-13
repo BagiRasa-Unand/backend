@@ -16,6 +16,7 @@ const klaimRoutes = require('./modules/klaim/klaim.routes');
 const notifikasiRoutes = require('./modules/notifikasi/notifikasi.routes');
 
 const app = express();
+app.set('trust proxy', 1);
 
 
 app.use(helmet({
@@ -27,7 +28,10 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 
-app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
+const uploadsRoot = process.env.VERCEL
+  ? path.join('/tmp', 'uploads')
+  : path.resolve(__dirname, '../uploads');
+app.use('/uploads', express.static(uploadsRoot));
 
 
 app.get('/', (req, res) => {
